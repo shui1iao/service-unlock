@@ -1,6 +1,72 @@
-# Service Unlock v0.5.11
+# Service Unlock
 
-本版真正精简重复检测：**22个原生主探针（6 access＋12 services＋4 AI）＋134个extra目录，完整raw156**。普通平台只一个主结果Yes/No/Limited/Unknown，不再把Web/API/Geo并列成复杂聚合。不同区域片库/版权样本仍独立，不按品牌合并。
+[![Release](https://img.shields.io/github/v/release/shui1iao/service-unlock?style=flat-square&color=2563eb)](https://github.com/shui1iao/service-unlock/releases/latest)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20amd64%20%7C%20arm64-1e293b?style=flat-square&logo=linux&logoColor=white)](https://github.com/shui1iao/service-unlock/releases/latest)
+
+**独立的 Go 语言流媒体与 AI 服务解锁检测工具**——原生支持 Netflix、YouTube Premium、TikTok、Spotify、ChatGPT、Gemini、Claude 等 **22 项核心主探针 + 134 项多地区扩展目录**，输出清晰终端表格、标准 JSON 与结构化机器信封。
+
+[一键运行](#一键运行) · [核心特性](#核心特性) · [参数与离线构建](#使用) · [版本发布](https://github.com/shui1iao/service-unlock/releases)
+
+## 核心特性
+
+- **原生单二进制、零依赖**：Go 静态编译支持 `linux/amd64` 与 `linux/arm64`，无需安装复杂运行时或外部脚本依赖。
+- **精简准确的判定体系**：普通平台统一输出单一清晰结论（`Yes` / `No` / `Limited` / `Unknown`），保留各平台官方真实地区字段，不猜测、不跨平台拼凑。
+- **自动地区调度**：默认根据出口国家自动匹配 `global` + 对应当地媒体目录，也支持通过 `--region` 手动指定地区。
+- **多形态输出**：支持终端彩色报告、`--json` 数据输出与 `--machine`（`guko-unified-v1`）结构化信封，便于对接 Bot 或自动化运维。
+
+## 一键运行
+
+下载最新 Release 固定启动脚本（自动校验对应架构 `SHA256SUMS`）：
+
+```sh
+curl -fLsS https://github.com/shui1iao/service-unlock/releases/latest/download/check.sh -o check.sh && sh check.sh
+```
+
+常用参数示例：
+
+```sh
+sh check.sh --region jp          # 指定日本区域目录
+sh check.sh --extra-family 4     # 扩展项指定 IPv4
+./service-unlock_linux_amd64 --json > result.json
+./service-unlock_linux_amd64 --machine > report-envelope.json
+```
+
+## 使用
+
+```sh
+curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/check.sh -o check.sh && sh check.sh
+./service-unlock_linux_amd64 --help
+./service-unlock_linux_amd64 --machine > report-envelope.json
+```
+
+旧check.sh固定旧版本，需重新下载；短链切换由运营方另行完成，**本版发布不代表短链或SG GUKO已切换**。现有curl/GNU wget、SHA256与CA为前置，不自动安装依赖/常驻服务。
+
+`--region auto|global|tw|hk|jp|na|sa|eu|oc|kr|sea|af`，默认auto；显式选区不定位。仍沿同direct/system-CA/实际extra family顺序读取Cloudflare trace、必要时ip.sb，仅保安全国家码及错误码；失败或未映射国家只global，不保存IP/ASN原文。`--extra-family auto|4|6`只影响extra，原生22仍system-selected；不支持该族的项Unknown，不把整报告冒标IPv4。`--timeout`/并发原语义不变。
+
+`--json`为原schema1；`--machine`为同一次测量/selection的JSON＋ANSI `guko-unified-v1`，不重复探测；二者互斥。退出1可为完整Unknown报告，不是访问No或程序崩溃；取消不交部分JSON。GUKO v0.7.1严格同步此新契约，旧历史不重测不改标签。
+
+## 准确源、离线构建与限制
+
+本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.11-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
+
+```sh
+export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0
+go test -mod=vendor -count=1 ./...
+GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -mod=vendor -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o service-unlock_linux_amd64 .
+GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -mod=vendor -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o service-unlock_linux_arm64 .
+```
+
+本版使用现有 Go1.26.9 工具链构建（未升级系统）；固定go.mod/go.sum与go1.22运行defaults不变。发布验证见匹配 Release；未做真实全平台、注册登录/邮件或跑分验收；arm64仅交编，不冒实机。Hulu Japan继承真实Go超时/Unknown仍未修，不改变HTTP/TLS/UA/预算掩盖。Yes不是播放/登录/模型调用保证。
+
+原Remnawave/geocheck v0.3.0 (`50e084bb3ed34b55fc6839fe0dc4bafd9fe275fc`) MIT保留；RRC (`b6d4a6f9a87fc6eae6d3e62d0092ececcec8e844`)派生为AGPL-3.0-only；**组合发行非MIT-only**。见LICENSE、LICENSES、NOTICE及逐函数来源/hash。准确对应源：
+- https://github.com/shui1iao/service-unlock/tree/v0.5.11
+- https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/service-unlock-v0.5.11-source.zip
+
+网络提供修改版须向交互用户提供实际对应源码，不把旧公开tag冒称修改源。
+
+<details>
+<summary>地区覆盖、目录规则与判定细节说明</summary>
 
 ## 地区覆盖与 Google 同步 YouTube 送中（v0.5.11）
 
@@ -46,38 +112,7 @@ Spotify保严格`Legacy signup endpoint`：旧匿名不完整POST不是实际注
 | sea | 39 |
 | af | 31 |
 
-## 使用
-
-```sh
-curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/check.sh -o check.sh && sh check.sh
-./service-unlock_linux_amd64 --help
-./service-unlock_linux_amd64 --machine > report-envelope.json
-```
-
-旧check.sh固定旧版本，需重新下载；短链切换由运营方另行完成，**本版发布不代表短链或SG GUKO已切换**。现有curl/GNU wget、SHA256与CA为前置，不自动安装依赖/常驻服务。
-
-`--region auto|global|tw|hk|jp|na|sa|eu|oc|kr|sea|af`，默认auto；显式选区不定位。仍沿同direct/system-CA/实际extra family顺序读取Cloudflare trace、必要时ip.sb，仅保安全国家码及错误码；失败或未映射国家只global，不保存IP/ASN原文。`--extra-family auto|4|6`只影响extra，原生22仍system-selected；不支持该族的项Unknown，不把整报告冒标IPv4。`--timeout`/并发原语义不变。
-
-`--json`为原schema1；`--machine`为同一次测量/selection的JSON＋ANSI `guko-unified-v1`，不重复探测；二者互斥。退出1可为完整Unknown报告，不是访问No或程序崩溃；取消不交部分JSON。GUKO v0.7.1严格同步此新契约，旧历史不重测不改标签。
-
-## 准确源、离线构建与限制
-
-本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.11-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
-
-```sh
-export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0
-go test -mod=vendor -count=1 ./...
-GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -mod=vendor -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o service-unlock_linux_amd64 .
-GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -mod=vendor -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o service-unlock_linux_arm64 .
-```
-
-本版使用现有 Go1.26.9 工具链构建（未升级系统）；固定go.mod/go.sum与go1.22运行defaults不变。发布验证见匹配 Release；未做真实全平台、注册登录/邮件或跑分验收；arm64仅交编，不冒实机。Hulu Japan继承真实Go超时/Unknown仍未修，不改变HTTP/TLS/UA/预算掩盖。Yes不是播放/登录/模型调用保证。
-
-原Remnawave/geocheck v0.3.0 (`50e084bb3ed34b55fc6839fe0dc4bafd9fe275fc`) MIT保留；RRC (`b6d4a6f9a87fc6eae6d3e62d0092ececcec8e844`)派生为AGPL-3.0-only；**组合发行非MIT-only**。见LICENSE、LICENSES、NOTICE及逐函数来源/hash。准确对应源：
-- https://github.com/shui1iao/service-unlock/tree/v0.5.11
-- https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/service-unlock-v0.5.11-source.zip
-
-网络提供修改版须向交互用户提供实际对应源码，不把旧公开tag冒称修改源。
+</details>
 
 <details><summary>历史v0.5.6及更早的说明/证据（非当前目录与显示契约）</summary>
 
