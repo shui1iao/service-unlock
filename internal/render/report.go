@@ -42,8 +42,14 @@ func (o *Output) accessRows(results []access.Result) []displayRow {
 			switch r.State {
 			case access.StateAvailable:
 				label, style = "● Yes", o.Theme.Good
+				if r.Check.ID == "netflix_access" {
+					label = "● Full"
+				}
 			case access.StateRestricted:
 				label, style = "● Limited", o.Theme.Warn
+				if r.Check.ID == "netflix_access" {
+					label = "● Originals Only"
+				}
 			case access.StateBlocked:
 				label, style = "● No", o.Theme.Bad
 			}

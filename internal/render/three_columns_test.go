@@ -94,7 +94,7 @@ func TestUserDefinedDisplayMappingsPreserveNegativeAndUnknown(t *testing.T) {
 		id    string
 		state access.State
 		want  string
-	}{{"netflix_access", access.StateAvailable, "● Yes"}, {"netflix_access", access.StateRestricted, "● Limited"}, {"other", access.StateRestricted, "● Limited"}, {"netflix_access", access.StateBlocked, "● No"}, {"netflix_access", access.StateError, "○ Unknown"}} {
+	}{{"netflix_access", access.StateAvailable, "● Full"}, {"netflix_access", access.StateRestricted, "● Originals Only"}, {"other", access.StateAvailable, "● Yes"}, {"other", access.StateRestricted, "● Limited"}, {"netflix_access", access.StateBlocked, "● No"}, {"netflix_access", access.StateError, "○ Unknown"}} {
 		r := o.accessRows([]access.Result{{Check: access.Check{ID: tc.id}, State: tc.state, Region: "FRA"}})[0]
 		if r.result != tc.want || r.region != "FR" {
 			t.Fatal(tc, r)

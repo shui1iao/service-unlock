@@ -109,19 +109,39 @@ func TestStandaloneService403Semantics(t *testing.T) {
 }
 func TestStandaloneNetflixFourStates(t *testing.T) {
 	for _, tc := range []struct {
-		licensed, original int
-		want               State
-	}{{200, 200, StateAvailable}, {404, 200, StateRestricted}, {404, 404, StateBlocked}, {500, 200, StateError}, {404, 503, StateError}, {403, 200, StateError}} {
-		env := mockEnv(t, func(req *http.Request) (*http.Response, error) {
-			status := tc.original
-			if strings.HasSuffix(req.URL.Path, netflixLicensedTitle) {
-				status = tc.licensed
+		name                        string
+		licensed, secondary, origin int
+		want                        State
+		wantCalls                   int
+	}{
+		{"primary_licensed_full", 200, 404, 404, StateAvailable, 1},
+		{"secondary_licensed_full", 404, 200, 404, StateAvailable, 2},
+		{"originals_only", 404, 404, 200, StateRestricted, 3},
+		{"blocked", 404, 404, 404, StateBlocked, 3},
+		{"primary_500", 500, 200, 200, StateError, 1},
+		{"secondary_502", 404, 502, 200, StateError, 2},
+		{"origin_503", 404, 404, 503, StateError, 3},
+		{"primary_403", 403, 200, 200, StateError, 1},
+		{"secondary_403", 404, 403, 200, StateError, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int
+			env := mockEnv(t, func(req *http.Request) (*http.Response, error) {
+				calls++
+				status := tc.origin
+				switch {
+				case strings.HasSuffix(req.URL.Path, netflixLicensedTitle):
+					status = tc.licensed
+				case strings.HasSuffix(req.URL.Path, netflixSecondaryLicensedTitle):
+					status = tc.secondary
+				}
+				return reply(req, status, "ok", ""), nil
+			})
+			r := netflix().Run(context.Background(), env)
+			if r.State != tc.want || calls != tc.wantCalls {
+				t.Fatalf("%+v: state=%v calls=%d (%+v)", tc, r.State, calls, r)
 			}
-			return reply(req, status, "ok", ""), nil
 		})
-		if r := netflix().Run(context.Background(), env); r.State != tc.want {
-			t.Fatalf("%+v: %+v", tc, r)
-		}
 	}
 }
 func TestStandaloneNetflixInvalidDestinations(t *testing.T) {

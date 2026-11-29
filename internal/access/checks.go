@@ -70,32 +70,37 @@ func youTubePremium() Check {
 
 // Netflix title IDs used to separate a full catalogue from an originals-only one.
 //
-// The first is a licensed third-party title, which Netflix only serves where it
-// holds regional rights. The second is a Netflix original, available anywhere
-// Netflix operates at all. Reaching the original but not the licensed title is
+// The first two are licensed third-party titles, which Netflix only serves where
+// it holds regional rights; probing a second licensed title on 404 guards against
+// single-title regional licensing gaps while keeping a single request on normal
+// full-catalogue exits. The third is a Netflix original, available anywhere
+// Netflix operates at all. Reaching the original but neither licensed title is
 // the signature of an address Netflix serves in "originals only" mode, which is
 // what it does for traffic it believes comes from a proxy or hosting provider.
 const (
-	netflixLicensedTitle = "70143836"
-	netflixOriginalTitle = "80197526"
+	netflixLicensedTitle          = "70143836"
+	netflixSecondaryLicensedTitle = "81280792"
+	netflixOriginalTitle          = "80197526"
 )
 
 func netflix() Check {
 	return Check{
 		ID: "netflix_access", Name: "Netflix",
 		Run: func(ctx context.Context, env Env) Result {
-			region, ok, err := netflixTitle(ctx, env, netflixLicensedTitle)
-			if err != nil {
-				return Result{State: StateError, Detail: "request failed", Err: err}
-			}
-			if ok {
-				return Result{
-					State: StateAvailable, Region: region,
-					Detail: "full catalogue",
+			for _, id := range []string{netflixLicensedTitle, netflixSecondaryLicensedTitle} {
+				region, ok, err := netflixTitle(ctx, env, id)
+				if err != nil {
+					return Result{State: StateError, Detail: "request failed", Err: err}
+				}
+				if ok {
+					return Result{
+						State: StateAvailable, Region: region,
+						Detail: "full catalogue",
+					}
 				}
 			}
 
-			region, ok, err = netflixTitle(ctx, env, netflixOriginalTitle)
+			region, ok, err := netflixTitle(ctx, env, netflixOriginalTitle)
 			if err != nil {
 				return Result{State: StateError, Detail: "request failed", Err: err}
 			}

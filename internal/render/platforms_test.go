@@ -16,7 +16,7 @@ func TestSinglePrimaryStatusAndNoRegionBackfill(t *testing.T) {
 	o := &Output{Theme: newTheme(nil)}
 	jp := "JP"
 	r := Report{Services: []geo.Result{{Check: geo.Check{ID: "spotify_signup", Kind: geo.KindAvailability}, Err: errors.New("legacy endpoint inconclusive")}, {Check: geo.Check{ID: "google_captcha", Kind: geo.KindBlocked}, Value: "yes"}}, Access: []access.Result{{Check: access.Check{ID: "chatgpt_web"}, State: access.StateAvailable}, {Check: access.Check{ID: "netflix_access"}, State: access.StateRestricted, Region: "JP"}, {Check: access.Check{ID: "claude_access"}, State: access.StateBlocked}, {Check: access.Check{ID: "gemini_access"}, State: access.StateError}}, AI: []ai.Result{{Check: ai.Check{ID: "qwen_intl"}, State: ai.StateReachable}}, Extra: []extra.Result{{ID: "MediaUnlockTest_PrimeVideo", Status: "available", Region: &jp}}}
-	for name, want := range map[string][2]string{"ChatGPT": {"● Yes", ""}, "Netflix": {"● Limited", "JP"}, "Claude": {"● No", ""}, "Gemini": {"○ Unknown", ""}, "Google": {"● No", ""}, "Spotify (Legacy signup endpoint)": {"○ Unknown", ""}, "Qwen Intl (API)": {"● Yes", ""}, "Amazon Prime Video": {"● Yes", "JP"}} {
+	for name, want := range map[string][2]string{"ChatGPT": {"● Yes", ""}, "Netflix": {"● Originals Only", "JP"}, "Claude": {"● No", ""}, "Gemini": {"○ Unknown", ""}, "Google": {"● No", ""}, "Spotify (Legacy signup endpoint)": {"○ Unknown", ""}, "Qwen Intl (API)": {"● Yes", ""}, "Amazon Prime Video": {"● Yes", "JP"}} {
 		row := platformNamed(t, o.groups(r), name)
 		if row.result != want[0] || row.region != want[1] {
 			t.Fatal(name, row, want)
@@ -27,8 +27,14 @@ func TestSinglePrimaryStatusAndNoRegionBackfill(t *testing.T) {
 	}
 	r.Access[1].Region = ""
 	row := platformNamed(t, o.groups(r), "Netflix")
-	if row.region != "" || row.result != "● Limited" {
+	if row.region != "" || row.result != "● Originals Only" {
 		t.Fatal("fabricated country", row)
+	}
+	r.Access[1].State = access.StateAvailable
+	r.Access[1].Region = "US"
+	row = platformNamed(t, o.groups(r), "Netflix")
+	if row.region != "US" || row.result != "● Full" {
+		t.Fatal("netflix full label", row)
 	}
 }
 func TestCountryOnlyQualifiedAndBlockedMeaningRetained(t *testing.T) {

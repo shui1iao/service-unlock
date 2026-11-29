@@ -87,10 +87,26 @@ func TestResultWholeWordsHaveDistinctColours(t *testing.T) {
 	for _, sequence := range []string{
 		"\x1b[1;38;5;2m● Yes\x1b[m",
 		"\x1b[1;38;5;1m● No\x1b[m",
-		"\x1b[1;38;5;3m● Limited\x1b[m",
+		"\x1b[1;38;5;3m● Originals Only\x1b[m",
 		"\x1b[1m○ Unknown\x1b[m",
 	} {
 		if !strings.Contains(raw, sequence) {
+			t.Fatalf("result word not fully coloured/bold: %q", sequence)
+		}
+	}
+	fullAndLimited := englishFixture(t, true)
+	for i := range fullAndLimited.Access {
+		if fullAndLimited.Access[i].Check.ID == "netflix_access" {
+			fullAndLimited.Access[i].State = access.StateAvailable
+		}
+	}
+	fullAndLimited.Access = append(fullAndLimited.Access, access.Result{Check: access.Check{ID: "other_restricted", Name: "Other"}, State: access.StateRestricted})
+	raw2 := renderProfile(t, fullAndLimited, colorprofile.TrueColor)
+	for _, sequence := range []string{
+		"\x1b[1;38;5;2m● Full\x1b[m",
+		"\x1b[1;38;5;3m● Limited\x1b[m",
+	} {
+		if !strings.Contains(raw2, sequence) {
 			t.Fatalf("result word not fully coloured/bold: %q", sequence)
 		}
 	}
@@ -105,7 +121,7 @@ func TestEmptyRegionsAndKnownRegionNeverOverrideStatus(t *testing.T) {
 		if rows[0].region != "FR" {
 			t.Fatal("lost known region")
 		}
-		expected := map[access.State]string{access.StateAvailable: "● Yes", access.StateRestricted: "● Limited", access.StateBlocked: "● No", access.StateError: "○ Unknown"}[state]
+		expected := map[access.State]string{access.StateAvailable: "● Full", access.StateRestricted: "● Originals Only", access.StateBlocked: "● No", access.StateError: "○ Unknown"}[state]
 		if rows[0].result != expected {
 			t.Fatal("region overrode result", rows[0])
 		}

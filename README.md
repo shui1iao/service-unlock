@@ -11,7 +11,7 @@
 ## 核心特性
 
 - **原生单二进制、零依赖**：Go 静态编译支持 `linux/amd64` 与 `linux/arm64`，无需安装复杂运行时或外部脚本依赖。
-- **精简准确的判定体系**：普通平台统一输出单一清晰结论（`Yes` / `No` / `Limited` / `Unknown`），保留各平台官方真实地区字段，不猜测、不跨平台拼凑。
+- **精简准确的判定体系**：普通平台统一输出单一清晰结论（`Yes` / `No` / `Limited` / `Unknown`；Netflix 明确区分全解 `Full` 与仅自制 `Originals Only`，并采用双非自制剧防误判），保留各平台官方真实地区字段，不猜测、不跨平台拼凑。
 - **自动地区调度**：默认根据出口国家自动匹配 `global` + 对应当地媒体目录，也支持通过 `--region` 手动指定地区。
 - **多形态输出**：支持终端彩色报告、`--json` 数据输出与 `--machine`（`guko-unified-v1`）结构化信封，便于对接 Bot 或自动化运维。
 
@@ -35,7 +35,7 @@ sh check.sh --extra-family 4     # 扩展项指定 IPv4
 ## 使用
 
 ```sh
-curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/check.sh -o check.sh && sh check.sh
+curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.12/check.sh -o check.sh && sh check.sh
 ./service-unlock_linux_amd64 --help
 ./service-unlock_linux_amd64 --machine > report-envelope.json
 ```
@@ -48,7 +48,7 @@ curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/
 
 ## 准确源、离线构建与限制
 
-本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.11-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
+本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.12-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
 
 ```sh
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0
@@ -60,8 +60,8 @@ GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -mod=vendor -buildvcs=false -trimp
 本版使用现有 Go1.26.9 工具链构建（未升级系统）；固定go.mod/go.sum与go1.22运行defaults不变。发布验证见匹配 Release；未做真实全平台、注册登录/邮件或跑分验收；arm64仅交编，不冒实机。Hulu Japan继承真实Go超时/Unknown仍未修，不改变HTTP/TLS/UA/预算掩盖。Yes不是播放/登录/模型调用保证。
 
 原Remnawave/geocheck v0.3.0 (`50e084bb3ed34b55fc6839fe0dc4bafd9fe275fc`) MIT保留；RRC (`b6d4a6f9a87fc6eae6d3e62d0092ececcec8e844`)派生为AGPL-3.0-only；**组合发行非MIT-only**。见LICENSE、LICENSES、NOTICE及逐函数来源/hash。准确对应源：
-- https://github.com/shui1iao/service-unlock/tree/v0.5.11
-- https://github.com/shui1iao/service-unlock/releases/download/v0.5.11/service-unlock-v0.5.11-source.zip
+- https://github.com/shui1iao/service-unlock/tree/v0.5.12
+- https://github.com/shui1iao/service-unlock/releases/download/v0.5.12/service-unlock-v0.5.12-source.zip
 
 网络提供修改版须向交互用户提供实际对应源码，不把旧公开tag冒称修改源。
 
