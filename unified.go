@@ -1,11 +1,11 @@
-// Unified native candidate integration; RRC-derived extensions AGPL-3.0-only.
+// Unified native integration; RRC-derived extensions AGPL-3.0-only.
 package main
 
 import (
 	"bytes"
-	"encoding/json"
+
 	"github.com/charmbracelet/colorprofile"
-	"io"
+
 	"serviceunlock/internal/extra"
 	"serviceunlock/internal/render"
 	"time"
@@ -33,8 +33,11 @@ func makeSelection(region, mode string, family int, checks []extra.Check) *selec
 	}
 	return s
 }
-func writeMachine(w io.Writer, r report, m measurements, elapsed time.Duration) error {
+func machineTerminal(r report, m measurements, elapsed time.Duration) (string, error) {
 	var buf bytes.Buffer
+	if err := networkLabel(&buf, r.Network); err != nil {
+		return "", err
+	}
 	if notice := selectionNotice(r.Selection); notice != "" {
 		buf.WriteString(notice + "\n")
 	}
@@ -43,15 +46,9 @@ func writeMachine(w io.Writer, r report, m measurements, elapsed time.Duration) 
 	profile.Profile = colorprofile.TrueColor
 	terminal := render.NewMachineOutput(profile)
 	if err := terminal.PrintAccess(render.Report{Access: m.Access, Services: m.Services, AI: m.AI, Extra: m.Extra, Region: resolvedRegion(m.Selection), Duration: elapsed}); err != nil {
-		return err
+		return "", err
 	}
-	encoder := json.NewEncoder(w)
-	encoder.SetEscapeHTML(false)
-	return encoder.Encode(struct {
-		Format   string `json:"format"`
-		Report   report `json:"report"`
-		Terminal string `json:"terminal"`
-	}{"guko-unified-v1", r, buf.String()})
+	return buf.String(), nil
 }
 
 func resolvedRegion(s *selection) string {

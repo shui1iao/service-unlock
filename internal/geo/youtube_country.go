@@ -9,79 +9,51 @@ import (
 	"serviceunlock/internal/netx"
 )
 
-// YouTubeCountryEvidence is internal evidence from an already scheduled YouTube
-// response, not a Google Search country observation. A Problem rejects that
-// response; a separately validated homepage response can supply the country.
+// YouTubeCountryEvidence is metadata from the Premium product's own response.
+// It is never a Google Search observation and never determines availability.
 type YouTubeCountryEvidence struct {
 	Region, Source, Problem string
 }
 
-var youtubeOtherCountry = regexp.MustCompile(`"(INNERTUBE_CONTEXT_GL|contentRegion)"\s*:\s*"([^"]*)"`)
-var youtubeOtherCountryKey = regexp.MustCompile(`"(?:INNERTUBE_CONTEXT_GL|contentRegion)"\s*:`)
-
-func YouTubeCountry(resp *netx.Response, origin string) YouTubeCountryEvidence {
-	unknown := func(problem string) YouTubeCountryEvidence {
-		return YouTubeCountryEvidence{Problem: problem}
-	}
-	if resp == nil || validMetadataResponse(resp, origin) == nil {
-		return unknown("untrusted YouTube response (HTTP, origin or challenge)")
+// YouTubePremiumResponseProblem validates the final product response, separately
+// from country parsing. A genuine refusal remains decisive even with no country.
+func YouTubePremiumResponseProblem(resp *netx.Response) string {
+	const origin = "https://www.youtube.com/premium"
+	if validMetadataResponse(resp, origin, 403) == nil {
+		return "untrusted YouTube Premium response (HTTP, origin, empty body or challenge)"
 	}
 	final, _ := url.Parse(resp.FinalURL)
-	body := resp.Text()
-	if youtubeInterstitial(body) {
-		return unknown("YouTube challenge, consent or error page")
+	if final.Path != "/premium" && final.Path != "/premium/" {
+		return "unexpected YouTube Premium destination"
 	}
-	if final.Path != "/" && final.Path != "" && final.Path != "/premium" && final.Path != "/premium/" {
-		return unknown("unexpected YouTube destination")
+	if youtubeInterstitial(resp.Text()) {
+		return "YouTube Premium challenge, consent or error page"
+	}
+	return ""
+}
+
+// Only an explicit countryCode on a recognizable /premium document is country
+// evidence. Client defaults (INNERTUBE_CONTEXT_GL/contentRegion, often US) and
+// links to google.cn are not Premium country assignments.
+func YouTubeCountry(resp *netx.Response, origin string) YouTubeCountryEvidence {
+	if origin != "https://www.youtube.com/premium" && origin != "https://www.youtube.com/premium/" {
+		return YouTubeCountryEvidence{Problem: "only the Premium product response can supply its region"}
+	}
+	if problem := YouTubePremiumResponseProblem(resp); problem != "" {
+		return YouTubeCountryEvidence{Problem: problem}
+	}
+	body := resp.Text()
+	if !youtubeDocument(body) {
+		return YouTubeCountryEvidence{Problem: "no recognizable YouTube Premium document"}
 	}
 	region := YouTubeRegion(body)
-	hasCountry := strings.Contains(body, `"countryCode"`)
-	if hasCountry && region == "" {
-		return unknown("malformed or conflicting YouTube countryCode")
+	if strings.Contains(body, `"countryCode"`) && region == "" {
+		return YouTubeCountryEvidence{Problem: "malformed or conflicting YouTube Premium countryCode"}
 	}
-	// Literal match, never an unescaped regexp. Require a recognizable YouTube
-	// document, so a bare error/consent page link is not routing evidence.
-	cn := strings.Contains(body, "www.google.cn")
-	otherMatches := youtubeOtherCountry.FindAllStringSubmatch(body, -1)
-	if len(otherMatches) != len(youtubeOtherCountryKey.FindAllStringIndex(body, -1)) {
-		return unknown("malformed YouTube region field")
+	if region == "" {
+		return YouTubeCountryEvidence{}
 	}
-	var contextRegion string
-	var hasClientCountry, hasContentRegion bool
-	for _, match := range otherMatches {
-		other := metadataCountry(match[2])
-		if other == "" || contextRegion != "" && other != contextRegion {
-			return unknown("malformed YouTube region field")
-		}
-		contextRegion = other
-		switch match[1] {
-		case "INNERTUBE_CONTEXT_GL":
-			hasClientCountry = true
-		case "contentRegion":
-			hasContentRegion = true
-		}
-	}
-	if contextRegion != "" && (region != "" && contextRegion != region || cn && contextRegion != "CN") {
-		return unknown("malformed or conflicting YouTube region fields")
-	}
-	if cn {
-		if !youtubeDocument(body) {
-			return unknown("www.google.cn without a recognizable YouTube document")
-		}
-		if region != "" && region != "CN" {
-			return unknown("www.google.cn conflicts with YouTube countryCode")
-		}
-		return YouTubeCountryEvidence{Region: "CN", Source: origin + " literal www.google.cn"}
-	}
-	if region != "" {
-		return YouTubeCountryEvidence{Region: region, Source: origin + " countryCode"}
-	}
-	// Some normal Premium/home pages omit countryCode. In that case require
-	// both country fields to exist and agree across the same document.
-	if hasClientCountry && hasContentRegion && youtubeDocument(body) {
-		return YouTubeCountryEvidence{Region: contextRegion, Source: origin + " matching INNERTUBE_CONTEXT_GL and contentRegion"}
-	}
-	return YouTubeCountryEvidence{}
+	return YouTubeCountryEvidence{Region: region, Source: "https://www.youtube.com/premium explicit countryCode"}
 }
 
 func youtubeInterstitial(body string) bool {
@@ -140,49 +112,12 @@ func youtubeMusicRegion(resp *netx.Response, home string, allowedStatus ...int) 
 	return ""
 }
 
-// YouTubeMetadata uses the existing optional homepage request, never a second
-// Google-specific probe. The same response supplies both consumers.
-func YouTubeMetadata(ctx context.Context, stack *netx.Stack, f netx.Family) YouTubeCountryEvidence {
-	if ctx.Err() != nil || stack == nil {
-		return YouTubeCountryEvidence{Problem: "YouTube metadata unavailable"}
-	}
-	aux, cancel := context.WithTimeout(ctx, stack.Timeout())
-	defer cancel()
-	const origin = "https://www.youtube.com"
-	resp := metadataResponse(aux, stack, f, netx.Request{URL: origin})
-	return YouTubeCountry(resp, origin)
+// YouTubeMetadata is retained for source compatibility only. A normal homepage
+// cannot supply the Premium product's country; no auxiliary request is made.
+func YouTubeMetadata(context.Context, *netx.Stack, netx.Family) YouTubeCountryEvidence {
+	return YouTubeCountryEvidence{Problem: "Premium country requires its own /premium response; homepage fallback disabled"}
 }
 
-// ApplyYouTubeCountry merges into the actual observation before either JSON or
-// terminal rendering. KindBlocked keeps its existing raw yes => display No.
-func ApplyYouTubeCountry(results []Result, evidence YouTubeCountryEvidence) {
-	for i := range results {
-		r := &results[i]
-		if r.Check.ID != "google_captcha" {
-			continue
-		}
-		// No Google locale/Play value is allowed to survive this merge.
-		r.Region = ""
-		if evidence.Problem != "" || metadataCountry(evidence.Region) == "" || evidence.Source == "" {
-			detail := "YouTube region unknown; no country inference"
-			if evidence.Problem != "" {
-				detail += ": " + evidence.Problem
-			}
-			r.Detail += "; " + detail
-			continue
-		}
-		r.Region = evidence.Region
-		r.Detail += "; region from YouTube: " + evidence.Source + " (not Google Search geolocation)"
-		if evidence.Region == "CN" {
-			r.Detail = "Google No from YouTube CN evidence; region from YouTube: " + evidence.Source + " (not Google Search geolocation)"
-			if r.Err != nil {
-				r.Detail += "; Search request failed: " + r.Err.Error()
-			} else if r.Value == "yes" {
-				r.Detail += "; Search captcha/block marker also observed"
-			} else {
-				r.Detail += "; Search captcha/block marker not observed"
-			}
-			r.Value, r.Err = "yes", nil
-		}
-	}
-}
+// ApplyYouTubeCountry is a compatibility no-op. YouTube must never overwrite a
+// Google Search value, region, detail or error, including when it reports CN.
+func ApplyYouTubeCountry([]Result, YouTubeCountryEvidence) {}

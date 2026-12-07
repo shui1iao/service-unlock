@@ -28,6 +28,9 @@ func (o *Output) serviceRows(results []geo.Result) []displayRow {
 			case geo.KindBlocked:
 				if r.Value == "yes" {
 					label, style = "● No", o.Theme.Bad
+					if r.Check.ID == "google_captcha" && region == "CN" {
+						label = "● No (HK redirect)"
+					}
 				} else if r.Value == "no" {
 					label, style = "● Yes", o.Theme.Good
 				}

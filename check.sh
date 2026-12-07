@@ -1,8 +1,8 @@
 #!/bin/sh
-# Service Unlock v0.5.12 launcher. MIT; Copyright (c) 2026 Remnawave.
+# Service Unlock v0.5.13 launcher. MIT; Copyright (c) 2026 Remnawave.
 # The release URLs below are fixed. No installation and no persistent binary.
 
-BASE=https://github.com/shui1iao/service-unlock/releases/download/v0.5.12
+BASE=https://github.com/shui1iao/service-unlock/releases/download/v0.5.13
 work=
 child=
 interrupted=0
@@ -29,8 +29,16 @@ trap 'on_signal 143' TERM
 # PID assignment is recorded and applied immediately after PID assignment.
 run_child() {
     if [ "$interrupted" -ne 0 ]; then exit "$interrupted"; fi
-    "$@" &
-    child=$!
+    if [ "$1" = "$work/$asset" ] && [ -t 0 ] && [ -t 1 ]; then
+        # POSIX async commands may otherwise inherit /dev/null for stdin.
+        exec 3<&0
+        "$@" <&3 3<&- &
+        child=$!
+        exec 3<&-
+    else
+        "$@" &
+        child=$!
+    fi
     if [ "$interrupted" -ne 0 ]; then kill -TERM "$child" 2>/dev/null || :; fi
     wait "$child"
     result=$?

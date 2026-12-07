@@ -8,6 +8,23 @@
 
 [一键运行](#一键运行) · [核心特性](#核心特性) · [参数与离线构建](#使用) · [版本发布](https://github.com/shui1iao/service-unlock/releases)
 
+## v0.5.13：按源地址检测与独立 Google Search 判定
+
+在交互终端不带参数启动会先选择 `4`（IPv4）、`6`（IPv6）或 `b`（两者，回车默认）。显式传参、JSON、机器输出和非交互运行均不弹菜单。选两者时按本机路由各选一个 IPv4、IPv6 源地址，分别测完整报告，每份标 `IPv4/IPv6 · source …`。网络连接（包括重定向、自动选区和扩展探针）绑定相应本地 IP，失败不换族或换 IP。若某族没有可用路由会注明未测。这里显示的是**本机绑定的源地址**，在 NAT 后不等于外部看到的公网 IP。
+
+```sh
+./service-unlock_linux_amd64                      # 手动选 IPv4、IPv6 或两者；不遍历副 IP
+./service-unlock_linux_amd64 --family 4           # 仅默认 IPv4
+./service-unlock_linux_amd64 --family 6           # 仅默认 IPv6
+./service-unlock_linux_amd64 --source-ip 192.0.2.132  # 示例文档地址；运行时换成本机已配置的副 IPv4
+```
+
+原 `--extra-family` 是 `--family` 的兼容拼写，现作用于整份报告。`--json` 单份仍是 schema 1，新增 `network.source_ip`，`network.address_family` 明示 `IPv4` / `IPv6`；双份是 `{ "schema_version": 2, "reports": [IPv4报告, IPv6报告] }`。`--machine` 的 `report` 同样是单份或双份结构，`terminal` 是同一批测量的分段结果。不会把 IPv6 的成功用作 IPv4 的结果。
+
+Google 只用本次 Google Search 响应判断：访问 google.com 搜索自动转到官方 google.com.hk 搜索，按约定记为送中（`No / CN`），不是读取城市，也不代表实际出现验证码。其他正常搜索不能仅凭语言、域名或 YouTube/Play 补国码。YouTube Premium 不再借普通首页补地区。
+
+本版正式启动器和源码固定为 **v0.5.13**。YouTube Premium 显示完整产品名；明确“不在该国家提供”仍为 No，缺少可信地区不抹掉拒绝，也不使用客户端默认 US 或普通首页猜地区。YouTube Music 与 Gemini 保留独立判定。
+
 ## 核心特性
 
 - **原生单二进制、零依赖**：Go 静态编译支持 `linux/amd64` 与 `linux/arm64`，无需安装复杂运行时或外部脚本依赖。
@@ -27,7 +44,7 @@ curl -fLsS https://github.com/shui1iao/service-unlock/releases/latest/download/c
 
 ```sh
 sh check.sh --region jp          # 指定日本区域目录
-sh check.sh --extra-family 4     # 扩展项指定 IPv4
+sh check.sh --family 4           # 整份报告仅默认 IPv4（--extra-family 4 为兼容拼写）
 ./service-unlock_linux_amd64 --json > result.json
 ./service-unlock_linux_amd64 --machine > report-envelope.json
 ```
@@ -35,20 +52,20 @@ sh check.sh --extra-family 4     # 扩展项指定 IPv4
 ## 使用
 
 ```sh
-curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.12/check.sh -o check.sh && sh check.sh
+curl -fLsS https://github.com/shui1iao/service-unlock/releases/download/v0.5.13/check.sh -o check.sh && sh check.sh
 ./service-unlock_linux_amd64 --help
 ./service-unlock_linux_amd64 --machine > report-envelope.json
 ```
 
 旧check.sh固定旧版本，需重新下载；短链切换由运营方另行完成，**本版发布不代表短链或SG GUKO已切换**。现有curl/GNU wget、SHA256与CA为前置，不自动安装依赖/常驻服务。
 
-`--region auto|global|tw|hk|jp|na|sa|eu|oc|kr|sea|af`，默认auto；显式选区不定位。仍沿同direct/system-CA/实际extra family顺序读取Cloudflare trace、必要时ip.sb，仅保安全国家码及错误码；失败或未映射国家只global，不保存IP/ASN原文。`--extra-family auto|4|6`只影响extra，原生22仍system-selected；不支持该族的项Unknown，不把整报告冒标IPv4。`--timeout`/并发原语义不变。
+`--region auto|global|tw|hk|jp|na|sa|eu|oc|kr|sea|af`，默认auto；显式选区不定位。仍沿同direct/system-CA/实际extra family顺序读取Cloudflare trace、必要时ip.sb，仅保安全国家码及错误码；失败或未映射国家只global，不保存IP/ASN原文。`--family auto|4|6`及兼容拼写`--extra-family`均作用于核心与扩展整份报告；每族所有探针使用同一本地源 IP，DNS 保持系统解析，不强制 DNS 的地址族。没有该族服务地址/路径时保留 Unknown 或未测，不切族补成功。`--timeout`/并发原语义不变。
 
-`--json`为原schema1；`--machine`为同一次测量/selection的JSON＋ANSI `guko-unified-v1`，不重复探测；二者互斥。退出1可为完整Unknown报告，不是访问No或程序崩溃；取消不交部分JSON。GUKO v0.7.1严格同步此新契约，旧历史不重测不改标签。
+`--json`单份为schema1、双份为schema2的reports数组（详见上方）；`--machine`为同一次测量/selection的JSON＋ANSI `guko-unified-v1`，不重复探测；二者互斥。退出1可为完整Unknown报告，不是访问No或程序崩溃；取消不交部分JSON。下游应同步单份/双份结构；本仓库发布不表示 GUKO 已部署或其内嵌源码已更新，旧历史报告不重测不改标签。
 
 ## 准确源、离线构建与限制
 
-本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.12-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
+本版Release附check.sh、Linux amd64v1/arm64v8.0程序、SHA256SUMS和完整`service-unlock-v0.5.13-source.zip`（固定vendor、构建/测试/数据及全许可；vendor不入Git）。从该源解包：
 
 ```sh
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0
@@ -57,18 +74,18 @@ GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -mod=vendor -buildvcs=false -trimpat
 GOOS=linux GOARCH=arm64 GOARM64=v8.0 go build -mod=vendor -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o service-unlock_linux_arm64 .
 ```
 
-本版使用现有 Go1.26.9 工具链构建（未升级系统）；固定go.mod/go.sum与go1.22运行defaults不变。发布验证见匹配 Release；未做真实全平台、注册登录/邮件或跑分验收；arm64仅交编，不冒实机。Hulu Japan继承真实Go超时/Unknown仍未修，不改变HTTP/TLS/UA/预算掩盖。Yes不是播放/登录/模型调用保证。
+本版使用现有 Go1.26.0 工具链构建（未升级系统）；固定go.mod/go.sum与go1.22运行defaults不变。发布验证见匹配 Release；全套离线回归及本地 IPv4/IPv6 真套接字源锁定通过；东京真实无参菜单 b 和两族独立报告已验收（并非重跑全平台）；未做真实全平台、注册登录/邮件或跑分验收；arm64仅交编，不冒实机。Hulu Japan 仍可能超时/Unknown，不为美化结果改变 HTTP/TLS/UA/预算。Yes不是播放/登录/模型调用保证。
 
 原Remnawave/geocheck v0.3.0 (`50e084bb3ed34b55fc6839fe0dc4bafd9fe275fc`) MIT保留；RRC (`b6d4a6f9a87fc6eae6d3e62d0092ececcec8e844`)派生为AGPL-3.0-only；**组合发行非MIT-only**。见LICENSE、LICENSES、NOTICE及逐函数来源/hash。准确对应源：
-- https://github.com/shui1iao/service-unlock/tree/v0.5.12
-- https://github.com/shui1iao/service-unlock/releases/download/v0.5.12/service-unlock-v0.5.12-source.zip
+- https://github.com/shui1iao/service-unlock/tree/v0.5.13
+- https://github.com/shui1iao/service-unlock/releases/download/v0.5.13/service-unlock-v0.5.13-source.zip
 
 网络提供修改版须向交互用户提供实际对应源码，不把旧公开tag冒称修改源。
 
 <details>
 <summary>地区覆盖、目录规则与判定细节说明</summary>
 
-## 地区覆盖与 Google 同步 YouTube 送中（v0.5.11）
+## 历史规则：Google 同步 YouTube 送中（v0.5.11 至 v0.5.12，v0.5.13 不再使用）
 
 每平台仍一个项目、一个主结果；ChatGPT(ab initialize)、TikTok(privacy config)、YouTube（只取自身可信地区，无Google fallback）、Spotify(accounts status)、Reddit(匿名chat widget)保留官方同平台国家元信息。Google（ID仍为`google_captcha`）不再查Google首页locale或Play：复用本次YouTube Premium响应和已有首页回退，不为Google重复请求YouTube。Premium显示Yes或No时，主页面没有可用国家就尝试一次YouTube首页；冲突或异常页面本身不用于判区，只接受另一个合格响应的国家，两处都取不到就留空。正常 YouTube 页面缺少 `countryCode` 时，只有 `INNERTUBE_CONTEXT_GL` 和 `contentRegion` 均存在、有效且一致，才采用该国码。地区来自YouTube，不是Search官方判区，也不保证两次请求实际使用同一IP/地址族。
 

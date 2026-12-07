@@ -94,7 +94,7 @@ func TestCLIHelpValidationAndHumanOutput(t *testing.T) {
 	code := runCLI(context.Background(), nil, out, new(bytes.Buffer), func(context.Context, time.Duration, int) (measurements, error) {
 		return measurements{Access: fixtureResults()}, nil
 	})
-	if code != 0 || !strings.Contains(out.String(), "ChatGPT  ● Yes") || strings.Contains(out.String(), "ChatGPT (Web)") || !strings.Contains(out.String(), "AI services") || strings.Contains(out.String(), "completed in") {
+	if code != 0 || !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "ChatGPT ● Yes") || !strings.Contains(out.String(), "IPv4 · source 192.0.2.10") || !strings.Contains(out.String(), "YouTube Premium") || strings.Contains(out.String(), "ChatGPT (Web)") || !strings.Contains(out.String(), "AI services") || strings.Contains(out.String(), "completed in") {
 		t.Fatal(code, out)
 	}
 }

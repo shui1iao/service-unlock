@@ -52,8 +52,14 @@ func TestTerminalRemovesTimesDetailsButJSONKeepsOriginalValues(t *testing.T) {
 		t.Fatal(got.AIEndpoints[0])
 	}
 	// The same measurements must serialize to identical JSON value bytes after
-	// rendering. Ignore only the independent generated_at timestamp.
+	// rendering. Include the explicitly resolved route metadata and ignore only
+	// the independent generated_at timestamp.
 	expected := makeCompleteReport(m, 6, 4)
+	if got.Network.AddressFamily != "IPv4" || got.Network.SourceIP != "192.0.2.10" {
+		t.Fatal("missing bound route metadata", got.Network)
+	}
+	expected.Network.AddressFamily = "IPv4"
+	expected.Network.SourceIP = "192.0.2.10"
 	expected.GeneratedAt = got.GeneratedAt
 	a, _ := json.Marshal(expected)
 	b, _ := json.Marshal(got)

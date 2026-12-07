@@ -1,12 +1,13 @@
-# Service Unlock v0.5.12 — single primary checks + restored regional media
+# Service Unlock v0.5.13 — 固定源地址、双协议独立报告
 
-Current behavior: 6 access + 12 services + 4 independent AI API probes = **22 native**, plus all134 extra catalogue entries, raw156. Twelve duplicate measurements are truly unregistered and removed: geo google/youtube/chatgpt/netflix/spotify/reddit/prime/tiktok and AI openai/anthropic/gemini/qwen_cn. This is a breaking JSON catalogue deletion; retained IDs/names/fields/order/request predicates are unchanged, and no aliases/results are fabricated. The historical source.port marker is not a current count/version.
+本版正式行为以 [README.md](README.md) 及 [v0.5.13 Release](https://github.com/shui1iao/service-unlock/releases/tag/v0.5.13) 为准。以下折叠部分仅保留历史实现说明，不代表本版网络或 Google/YouTube 规则。
 
-ChatGPT/Claude/Gemini keep Web clients only, Netflix its catalogue (terminal displays `● Full` for full catalogue and `● Originals Only` for originals-only, with a secondary licensed title fallback `81280792` on 404 before falling back to `80197526`; raw JSON status/detail unchanged) and PrimeVideo access. Independent DeepSeek/Qwen Intl/Kimi/GLM probes are explicitly (API). One ordinary platform has one state, not labelled Web/API/Geo sub-results. Region is only its own probe's known country or empty. Country/store observations are qualified as such; Google captcha keeps the original blocked inversion. Spotify remains the conservative Legacy signup endpoint, no anonymous Yes and no actual account registration/login claim.
-
-Default auto is global + ONE actual-exit region. Restore `Regional media — <English region>` for selected regional Video/Music extras, preserving source names, independent copyright samples and Selected order. All134 IDs/global6/ten regional lists/unsafe9 no-request guards remain. Regional games/MetaAI/DMM finance stay in their proper purpose, global media remain in the six purpose sections; empty sections are omitted. Same English three columns, single rounded frame, font/styles/wrapping and no timing/statistics.
-
-Selected totals: global28, TW39, HK36, JP54, NA65, SA31, EU58, OC47, KR36, SEA39, AF31. No all-region mode. The JSON+ANSI machine envelope comes from ONE measurement. Original request timeouts, family, auto metadata, exit1 complete-Unknown, strict error handling and cancellation are retained. See README.md and the matching v0.5.12 Release for exact build/test/source/known limitations. All licenses and fixed vendor ship in the full source ZIP; **not MIT-only**. arm64 cross-build is not real-hardware validation. No full-platform, account signup, or playback validation was performed. Short-link and SG operational switches are separate controller actions.
+- 独立 CLI 无参 TTY 可选 IPv4、IPv6 或两者；`--family`/兼容 `--extra-family` 控制整份报告，`--source-ip` 可指定本机已配置的副 IP。每族核心 22 项与扩展探针、重定向、自动选区、cookie 与 Hulu HTTP/1.1 回退绑定同一源地址，不换 IP/族补成功。DNS 保持系统解析。
+- 双协议是两份独立报告，不混结果；单份 JSON schema1 增加 source_ip，双份为 schema2/reports。`guko-unified-v1` 外壳不变，report 随单份/双份变化，terminal 来自同一批测量。下游需识别两种结构，不能冒称旧严格消费者无需同步。
+- Google 只读取自身官方 Search 请求的可信重定向链与最终响应；官方 Search .hk 路由按约定显示 No (HK redirect)/CN，不是 IP 定位或必然验证码。非 Search 路径、仿冒域名、挑战/失败响应不作送中成功证据；YouTube/Play 不补 Google 国家。
+- 名称为 YouTube Premium，只使用本产品页面，明确不可用仍 No；客户端默认 US 和普通首页不作地区证据。YouTube Music、Gemini 保留独立检测，不跨平台或跨源补结论。
+- 继承 6 access + 12 services + 4 AI API =22 核心、134 扩展目录（全目录156），global6 + 一个自动/显式地区，不做全地区扫描。区域媒体栏目、单框三列和各项保守 Unknown 保留。单份测量数 global28、TW39、HK36、JP54、NA65、SA31、EU58、OC47、KR36、SEA39、AF31。
+- 完整对应 source ZIP 带唯一根目录、vendor 和全部许可，双架构静态构建；组合发行非 MIT-only。Go1.26.0 离线全套回归和 IPv4/IPv6 实际套接字源绑定验证通过，复用东京真实菜单 b/两份报告验收；未声称全平台、播放、注册登录验收，arm64 仅交叉构建。短链、GUKO 与仓外生产不随本发布改变。
 
 <details><summary>Historical v0.5.6 and earlier implementation/repair evidence — not the current contract</summary>
 

@@ -26,6 +26,8 @@ func TestSingleBoxCompleteScopesAndMachineJSONUnchanged(t *testing.T) {
 				m.Selection.ResolutionReason = "country_mapped"
 			}
 			r := makeCompleteReport(m, 6, 4)
+			r.Network.AddressFamily = "IPv4"
+			r.Network.SourceIP = "192.0.2.10"
 			r.GeneratedAt = "2026-10-18T08:00:00.000Z"
 			encode := func(value report) []byte {
 				var b bytes.Buffer

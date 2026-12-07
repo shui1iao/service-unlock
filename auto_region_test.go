@@ -99,7 +99,7 @@ func autoRunFixture(t *testing.T, args []string, traceBody, fallbackBody string)
 	if strings.Contains(out.String(), "203.0.113.55") || strings.Contains(out.String(), "PRIVATE_ASN_MARKER") {
 		t.Fatal("GeoIP details leaked")
 	}
-	if r.Network.AddressFamily != "system-selected" || r.Source["port"] != "Go v0.4.0 standalone three-group extraction with conservative error handling" {
+	if r.Network.AddressFamily != "IPv4" || r.Network.SourceIP != "192.0.2.10" || r.Source["port"] != "Go v0.4.0 standalone three-group extraction with conservative error handling" {
 		t.Fatal("original metadata changed")
 	}
 	return r, terminal, code, int(count.Load())
@@ -134,7 +134,7 @@ func TestDefaultAutoActualPipelineCountrySelectsRegionalChecks(t *testing.T) {
 			if !reflect.DeepEqual(ids, r.Selection.ExpectedIDs) {
 				t.Fatal("wrong expected selection")
 			}
-			if !strings.HasPrefix(terminal, "Automatic region: "+tc.country+" -> ") || strings.Count(terminal, "Automatic region:") != 1 {
+			if !strings.HasPrefix(terminal, "IPv4 · source 192.0.2.10\nAutomatic region: "+tc.country+" -> ") || strings.Count(terminal, "Automatic region:") != 1 {
 				t.Fatal(terminal)
 			}
 			// Native mocked content country is US. It must NOT override exit country JP/etc.

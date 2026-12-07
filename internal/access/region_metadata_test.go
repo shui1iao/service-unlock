@@ -56,7 +56,7 @@ func TestYouTubeReusesPrimaryCountryButNeverChangesPremiumVerdict(t *testing.T) 
 	for _, tc := range []struct {
 		body  string
 		state State
-	}{{`ad-free "countryCode":"JP"`, StateAvailable}, {`YouTube Premium is not available in your country "countryCode":"JP"`, StateBlocked}, {`no conclusive wording "countryCode":"JP"`, StateError}} {
+	}{{`ytcfg.set({}); ad-free "countryCode":"JP"`, StateAvailable}, {`ytcfg.set({}); YouTube Premium is not available in your country "countryCode":"JP"`, StateBlocked}, {`ytcfg.set({}); no conclusive wording "countryCode":"JP"`, StateError}} {
 		env := testEnv(t)
 		calls := 0
 		env.Stack.HTTP(0).Transport = metadataTrip(func(r *http.Request) (*http.Response, error) {
@@ -99,46 +99,49 @@ func TestAuxiliaryOwnTimeoutCannotMakePrimaryError(t *testing.T) {
 		t.Fatal("aux timeout changed primary", r)
 	}
 }
-func TestYouTubeEvidenceSharesPrimaryOrExistingFallbackWithoutRepeating(t *testing.T) {
+func TestPremiumNeverUsesHomepageOrUSClientDefaults(t *testing.T) {
+	const offer = `ytcfg.set({}); ad-free`
+	const defaults = `ytcfg.set({"INNERTUBE_CONTEXT_GL":"US","contentRegion":"US"});`
+	const refusal = "YouTube Premium is not available in your country"
 	for _, tc := range []struct {
-		primary, fallback, region string
+		name, body, final, region string
+		status                    int
 		state                     State
-		calls                     int
 	}{
-		{`ad-free "countryCode":"CN"`, "", "CN", StateAvailable, 1},
-		{`ad-free ytcfg.set({}); www.google.cn`, "", "CN", StateAvailable, 1},
-		{`ad-free`, `"countryCode":"CN"`, "CN", StateAvailable, 2},
-		{`ad-free ytcfg.set({"INNERTUBE_CONTEXT_GL":"US","contentRegion":"US"});`, "", "US", StateAvailable, 1},
-		{`ad-free`, `ytcfg.set({"INNERTUBE_CONTEXT_GL":"CN","contentRegion":"CN"});`, "CN", StateAvailable, 2},
-		{`youtube premium is not available in your country ytcfg.set({"INNERTUBE_CONTEXT_GL":"CN","contentRegion":"CN"});`, "", "CN", StateBlocked, 1},
-		{`ad-free ytcfg.set({}); www.google.cn "countryCode":"US"`, `"countryCode":"JP"`, "JP", StateAvailable, 2},
-		{`ad-free g-recaptcha "countryCode":"CN"`, `"countryCode":"JP"`, "JP", StateAvailable, 2},
-		{`youtube premium is not available in your country "countryCode":"JP"`, "", "JP", StateBlocked, 1},
-		{`youtube premium is not available in your country`, `"countryCode":"JP"`, "JP", StateBlocked, 2},
-		{`youtube premium is not available in your country "countryCode":"US" "countryCode":"CN"`, `"countryCode":"CN"`, "CN", StateBlocked, 2},
-		{`youtube premium is not available in your country "countryCode":"US" "countryCode":"CN"`, `g-recaptcha "countryCode":"CN"`, "", StateBlocked, 2},
-		{`g-recaptcha "countryCode":"CN"`, `"countryCode":"JP"`, "", StateError, 1},
+		{"own-country", offer + ` "countryCode":"JP"`, "", "JP", 200, StateAvailable},
+		{"own-cn-country", offer + ` "countryCode":"CN"`, "", "CN", 200, StateAvailable},
+		{"offer-no-country", offer, "", "", 200, StateAvailable},
+		{"offer-with-defaults", offer + defaults, "", "", 200, StateAvailable},
+		{"defaults-alone", defaults, "", "", 200, StateError},
+		{"offer-copy-with-defaults", "ad-free " + defaults, "", "", 200, StateAvailable},
+		{"legacy-offer-without-country", "ad-free", "", "", 200, StateAvailable},
+		{"refusal-beats-marketing-defaults", refusal + offer + defaults, "", "", 200, StateBlocked},
+		{"refusal-country", refusal + ` ytcfg.set({"countryCode":"JP"});`, "", "JP", 200, StateBlocked},
+		{"refusal-403", refusal + ` ytcfg.set({"countryCode":"JP"});`, "", "JP", 403, StateBlocked},
+		{"refusal-country-conflict", refusal + ` ytcfg.set({}); "countryCode":"US" "countryCode":"CN"`, "", "", 200, StateBlocked},
+		{"refusal-no-country", refusal, "", "", 200, StateBlocked},
+		{"cn-link-not-country", offer + " www.google.cn", "", "", 200, StateAvailable},
+		{"challenge", offer + ` g-recaptcha "countryCode":"CN"`, "", "", 200, StateError},
+		{"http500", refusal + offer + defaults, "", "", 500, StateError},
+		{"bare403", offer + defaults, "", "", 403, StateError},
+		{"homepage-not-premium", offer + ` "countryCode":"US"`, "https://www.youtube.com/", "", 200, StateError},
+		{"wrong-origin", offer + ` "countryCode":"US"`, "https://evil.invalid/premium", "", 200, StateError},
+		{"consent", offer + ` "countryCode":"US"`, "https://consent.youtube.com/", "", 200, StateError},
 	} {
-		env := testEnv(t)
-		calls := 0
-		env.Stack.HTTP(0).Transport = metadataTrip(func(r *http.Request) (*http.Response, error) {
-			calls++
-			body := tc.primary
-			if calls == 1 {
-				if r.URL.String() != "https://www.youtube.com/premium" {
-					t.Fatal(r.URL)
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			calls := 0
+			env.Stack.HTTP(0).Transport = metadataTrip(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if r.URL.String() != "https://www.youtube.com/premium" || calls != 1 {
+					t.Fatal("homepage/cross-product/extra request", r.URL, calls)
 				}
-			} else {
-				if r.URL.String() != "https://www.youtube.com" || calls > 2 {
-					t.Fatal("repeated/cross-platform request", r.URL)
-				}
-				body = tc.fallback
+				return reply(r, tc.status, tc.body, tc.final), nil
+			})
+			got := Run(context.Background(), env.Stack, 0, []Check{youTubePremium()}, 4)[0]
+			if calls != 1 || got.Region != tc.region || got.YouTubeCountry.Region != tc.region || got.State != tc.state {
+				t.Fatal(got, calls)
 			}
-			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: -1, Request: r}, nil
 		})
-		got := Run(context.Background(), env.Stack, 0, []Check{youTubePremium()}, 4)[0]
-		if calls != tc.calls || got.Region != tc.region || got.YouTubeCountry.Region != tc.region || got.State != tc.state {
-			t.Fatal(tc.primary, got, calls)
-		}
 	}
 }

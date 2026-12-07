@@ -161,7 +161,7 @@ func validMetadataResponse(resp *netx.Response, originURL string, allowedStatus 
 	return resp
 }
 
-// Reuse only successful, unchallenged official Premium response metadata;
+// Reuse only validated, unchallenged official Premium response metadata;
 // this helper does not change the Premium primary verdict.
 func YouTubePrimaryRegion(resp *netx.Response) string {
 	return YouTubeCountry(resp, "https://www.youtube.com/premium").Region
@@ -179,7 +179,7 @@ func RegionMetadata(ctx context.Context, stack *netx.Stack, f netx.Family, id st
 	case "tiktok_access":
 		req.URL = "https://www.tiktok.com/api/v1/web-cookie-privacy/config?appId=1988"
 	case "youtube_premium_access":
-		return YouTubeMetadata(ctx, stack, f).Region
+		return "" // Premium must use its own primary /premium response, never the homepage.
 	case "spotify_signup":
 		req.URL = "https://accounts.spotify.com/status"
 	case "reddit_guest":

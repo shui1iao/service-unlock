@@ -77,7 +77,7 @@ type Result struct {
 	RTT       time.Duration
 	CheckedAt time.Time
 	Err       error
-	// Shared internal YouTube evidence; never serialized as a new report field.
+	// Premium-only evidence retained for source compatibility; never shared with Google.
 	YouTubeCountry geo.YouTubeCountryEvidence `json:"-"`
 }
 
@@ -114,19 +114,9 @@ func Run(ctx context.Context, stack *netx.Stack, f netx.Family, checks []Check, 
 			if res.RTT == 0 {
 				res.RTT = time.Since(start)
 			}
-			// Preserve primary timing/state; optional country uses this same worker.
-			if c.ID == "youtube_premium_access" {
-				// A decisive Premium result can lack a trusted country on its page.
-				// Try the existing homepage once, whether Premium is offered or not.
-				decisive := res.State == StateAvailable || res.State == StateBlocked
-				if res.Region == "" && (decisive || res.YouTubeCountry.Problem == "") {
-					home := geo.YouTubeMetadata(ctx, stack, f)
-					if home.Region != "" || res.YouTubeCountry.Problem == "" {
-						res.YouTubeCountry = home
-						res.Region = home.Region
-					}
-				}
-			} else if res.Region == "" {
+			// Premium country comes only from its own primary product response.
+			// Other products retain their existing optional metadata behavior.
+			if c.ID != "youtube_premium_access" && res.Region == "" {
 				res.Region = geo.RegionMetadata(ctx, stack, f, c.ID)
 			}
 			results[i] = res

@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"serviceunlock/internal/netx"
 )
 
 const maxBody = 4 << 20
@@ -45,10 +47,44 @@ type Client struct {
 	Timeout time.Duration
 }
 
+// NewClient preserves the original family-only API for existing callers/tests.
+// Full-run source pinning should use NewClientWithSource instead.
 func NewClient(family int, timeout time.Duration) *Client {
+	return newClient(family, timeout, nil)
+}
+
+// NewClientWithSource pins all service requests, redirects, cookie flows,
+// automatic-country lookup and HTTP/1.1 fallback to the same local source.
+// An invalid source or incompatible family fails construction, never falls back
+// to a system-selected address. ip must be local, not an external NAT address.
+func NewClientWithSource(family int, timeout time.Duration, ip net.IP) (*Client, error) {
+	if family != 4 && family != 6 {
+		return nil, fmt.Errorf("source family must be 4 or 6")
+	}
+	if err := netx.ValidateSourceIP(ip); err != nil {
+		return nil, err
+	}
+	if (ip.To4() != nil) != (family == 4) {
+		return nil, fmt.Errorf("IPv%d checks are untested: incompatible source IP %s", family, ip)
+	}
+	return newClient(family, timeout, ip), nil
+}
+
+func newClient(family int, timeout time.Duration, ip net.IP) *Client {
+	dialer := &net.Dialer{Timeout: timeout}
+	if ip != nil {
+		// Own the address bytes so caller mutation cannot change the source.
+		ip = append(net.IP(nil), ip...)
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		dialer.LocalAddr = &net.TCPAddr{IP: ip}
+	}
 	tr := &http.Transport{Proxy: nil, ForceAttemptHTTP2: true, DisableCompression: true, MaxIdleConns: 32, MaxIdleConnsPerHost: 4, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: timeout,
 		DialContext: func(ctx context.Context, _ string, address string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp"+strconv.Itoa(family), address)
+			// Keep system DNS resolution independent of business-source binding;
+			// a v6 service may still need a locally routed IPv4 DNS resolver.
+			return dialer.DialContext(ctx, "tcp"+strconv.Itoa(family), address)
 		}}
 	return &Client{HTTP: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {

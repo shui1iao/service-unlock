@@ -15,12 +15,11 @@ import (
 var metadataCases = []struct{ id, url, method, body string }{
 	{"chatgpt_web", "https://ab.chatgpt.com/v1/initialize", "POST", `{"derived_fields":{"country":"JP"}}`},
 	{"tiktok_access", "https://www.tiktok.com/api/v1/web-cookie-privacy/config?appId=1988", "GET", `{"body":{"appProps":{"region":"jp"}}}`},
-	{"youtube_premium_access", "https://www.youtube.com", "GET", `{"countryCode":"JP"}`},
 	{"spotify_signup", "https://accounts.spotify.com/status", "GET", `{"geoLocationCountryCode":"JP"}`},
 	{"reddit_guest", "https://www.reddit.com/svc/shreddit/reddit-chat", "GET", `<widget country="JP">`},
 }
 
-func TestFiveOfficialAuxiliaryRequestsAndNoGoogleYouTubeFallback(t *testing.T) {
+func TestFourOfficialAuxiliaryRequests(t *testing.T) {
 	for _, tc := range metadataCases {
 		t.Run(tc.id, func(t *testing.T) {
 			calls := 0
@@ -43,9 +42,6 @@ func TestFiveOfficialAuxiliaryRequestsAndNoGoogleYouTubeFallback(t *testing.T) {
 			// Same service success with no country must NOT query another platform.
 			env.Stack.HTTP(0).Transport = tripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
-				if tc.id == "youtube_premium_access" && req.URL.String() != tc.url {
-					t.Fatal("Google fallback")
-				}
 				return response(req, 200, "no region", nil), nil
 			})
 			if got := RegionMetadata(context.Background(), env.Stack, 0, tc.id); got != "" {
@@ -86,8 +82,6 @@ func TestMetadataMalformedConflictWrongTypeAndChallengeStayUnknown(t *testing.T)
 							body = `{"body":{"appProps":{"region":"JP","region":"SG"}}}`
 						case "spotify_signup":
 							body = `{"geoLocationCountryCode":"JP","geoLocationCountryCode":"SG"}`
-						case "youtube_premium_access":
-							body = `"countryCode":"JP","countryCode":"SG"`
 						case "reddit_guest":
 							body = `country="JP" country="SG"`
 						}
@@ -115,13 +109,15 @@ func TestMetadataMalformedConflictWrongTypeAndChallengeStayUnknown(t *testing.T)
 		}
 	}
 }
-func TestGoogleMetadataNeverQueriesHomepageOrPlay(t *testing.T) {
+func TestGoogleAndPremiumMetadataNeverQueryHomepageOrPlay(t *testing.T) {
 	env := environment(t, func(req *http.Request) (*http.Response, error) {
-		t.Fatal("Google auxiliary request forbidden", req.URL)
+		t.Fatal("Google/Premium auxiliary request forbidden", req.URL)
 		return nil, nil
 	})
-	if got := RegionMetadata(context.Background(), env.Stack, 0, "google_captcha"); got != "" {
-		t.Fatal("Google locale survived", got)
+	for _, id := range []string{"google_captcha", "youtube_premium_access"} {
+		if got := RegionMetadata(context.Background(), env.Stack, 0, id); got != "" {
+			t.Fatal("cross-product metadata survived", id, got)
+		}
 	}
 }
 func TestAuxiliaryCancelUnknownAndNoQueryForUnrelatedCheck(t *testing.T) {

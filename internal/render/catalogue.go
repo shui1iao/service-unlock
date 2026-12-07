@@ -37,7 +37,7 @@ var corePresentation = map[string]map[string]presentation{
 	},
 	"access": {
 		"chatgpt_web":            {purpose: aiServices, name: "ChatGPT"},
-		"youtube_premium_access": {purpose: video, name: "YouTube"},
+		"youtube_premium_access": {purpose: video, name: "YouTube Premium"},
 		"netflix_access":         {purpose: video, name: "Netflix"},
 		"claude_access":          {purpose: aiServices, name: "Claude"},
 		"tiktok_access":          {purpose: video, name: "TikTok"},

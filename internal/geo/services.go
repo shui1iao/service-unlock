@@ -28,11 +28,10 @@ const (
 var (
 	reDeezerCountry = regexp.MustCompile(`'country':\s*'([^']*)'`)
 
-	reBingRegion    = regexp.MustCompile(`Region\s*:\s*"([^"]+)"`)
-	reLiveCountry   = regexp.MustCompile(`"sRequestCountry":"([^"]*)"`)
-	reSteamCountry  = regexp.MustCompile(`steamCountry=([^%;]*)`)
-	rePSCountry     = regexp.MustCompile(`(?i)country=([A-Za-z]{2})`)
-	reGoogleBlocked = regexp.MustCompile(`(?i)unusual traffic from|is blocked|unaddressed abuse`)
+	reBingRegion   = regexp.MustCompile(`Region\s*:\s*"([^"]+)"`)
+	reLiveCountry  = regexp.MustCompile(`"sRequestCountry":"([^"]*)"`)
+	reSteamCountry = regexp.MustCompile(`steamCountry=([^%;]*)`)
+	rePSCountry    = regexp.MustCompile(`(?i)country=([A-Za-z]{2})`)
 )
 
 // ServiceChecks returns the consumer-service probes, in display order.
@@ -50,29 +49,6 @@ func ServiceChecks() []Check {
 		ookla(),
 		jetbrains(),
 		bing(),
-	}
-}
-
-// googleSearchCaptcha detects whether the exit IP is flagged for abuse.
-func googleSearchCaptcha() Check {
-	return Check{
-		ID: "google_captcha", Name: "Google", Group: GroupServices, Kind: KindBlocked,
-		Run: func(ctx context.Context, env *Env, f netx.Family) (string, error) {
-			resp, err := env.request(ctx, f, netx.Request{
-				URL:     "https://www.google.com/search?q=cats",
-				Headers: map[string]string{"Accept-Language": "en-US,en;q=0.9"},
-			}, http.StatusForbidden)
-			if err != nil {
-				return "", err
-			}
-			if reGoogleBlocked.MatchString(resp.Text()) {
-				return yes, nil
-			}
-			if !resp.OK() {
-				return "", errors.New("HTTP 403 without captcha/block marker")
-			}
-			return no, nil
-		},
 	}
 }
 

@@ -1,7 +1,7 @@
 // Minimal standard-library extraction of geocheck v0.3.0's HTTP stack.
 // MIT License; Copyright (c) 2026 Remnawave. See LICENSE.
-// Family is retained only for compatibility with the reused access code;
-// this standalone client uses system-selected addresses, not a pinned family.
+// An explicit SourceIP pins every business connection to one local address and
+// family. Omitting it preserves the legacy system-selected-address API.
 package netx
 
 import (
@@ -25,10 +25,17 @@ const (
 	V6 Family = 6
 )
 
-type Options struct{ Timeout time.Duration }
+type Options struct {
+	Timeout time.Duration
+	// SourceIP is a local unicast address, not a public/NAT egress address.
+	// nil retains legacy behavior; callers wanting a stable default must select
+	// it once with DefaultSourceIP and pass it to every client in the run.
+	SourceIP net.IP
+}
 type Stack struct {
-	client  *http.Client
-	timeout time.Duration
+	client       *http.Client
+	timeout      time.Duration
+	sourceFamily Family
 }
 type Request struct {
 	Method    string
@@ -57,9 +64,30 @@ func New(_ context.Context, opts Options) (*Stack, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 6 * time.Second
 	}
+	dialer := &net.Dialer{Timeout: opts.Timeout, KeepAlive: 30 * time.Second}
+	var sourceFamily Family
+	if opts.SourceIP != nil {
+		if err := ValidateSourceIP(opts.SourceIP); err != nil {
+			return nil, err
+		}
+		ip := append(net.IP(nil), opts.SourceIP...)
+		sourceFamily = V6
+		if v4 := ip.To4(); v4 != nil {
+			ip, sourceFamily = v4, V4
+		}
+		dialer.LocalAddr = &net.TCPAddr{IP: ip}
+	}
 	tr := &http.Transport{
-		Proxy:             nil, // Intentionally ignore ALL proxy environment variables.
-		DialContext:       (&net.Dialer{Timeout: opts.Timeout, KeepAlive: 30 * time.Second}).DialContext,
+		Proxy: nil, // Intentionally ignore ALL proxy environment variables.
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if sourceFamily != 0 {
+				network = fmt.Sprintf("tcp%d", sourceFamily)
+			}
+			// LocalAddr pins business TCP, including TLS/HTTP2 and redirects.
+			// Leave DNS on the original system resolver: its own route/family
+			// need not match the address family of the service being checked.
+			return dialer.DialContext(ctx, network, address)
+		},
 		ForceAttemptHTTP2: true, DisableCompression: true,
 		MaxIdleConns: 16, MaxIdleConnsPerHost: 4, IdleConnTimeout: 30 * time.Second,
 		TLSHandshakeTimeout: opts.Timeout, ExpectContinueTimeout: time.Second,
@@ -75,13 +103,37 @@ func New(_ context.Context, opts Options) (*Stack, error) {
 			return nil
 		},
 	}
-	return &Stack{client: client, timeout: opts.Timeout}, nil
+	return &Stack{client: client, timeout: opts.Timeout, sourceFamily: sourceFamily}, nil
 }
 
 // Timeout is the configured request budget, also used to bound optional metadata.
-func (s *Stack) Timeout() time.Duration     { return s.timeout }
-func (s *Stack) HTTP(_ Family) *http.Client { return s.client }
-func (s *Stack) Close()                     { s.client.CloseIdleConnections() }
+func (s *Stack) Timeout() time.Duration { return s.timeout }
+func (s *Stack) Close()                 { s.client.CloseIdleConnections() }
+
+func (s *Stack) checkFamily(f Family) error {
+	if s.sourceFamily != 0 && f != 0 && f != s.sourceFamily {
+		return fmt.Errorf("requested IPv%d check is untested: source address is IPv%d", f, s.sourceFamily)
+	}
+	return nil
+}
+
+type familyErrorTransport struct{ err error }
+
+func (t familyErrorTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, t.err
+}
+
+// HTTP retains its original signature. An incompatible family produces an
+// error-only client instead of silently using another family's source address.
+// Family 0 means use the stack's configured source (legacy automatic callers).
+func (s *Stack) HTTP(f Family) *http.Client {
+	if err := s.checkFamily(f); err != nil {
+		copy := *s.client
+		copy.Transport = familyErrorTransport{err: err}
+		return &copy
+	}
+	return s.client
+}
 
 func readBounded(r io.Reader) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(r, MaxBodyBytes+1))
@@ -93,7 +145,10 @@ func readBounded(r io.Reader) ([]byte, error) {
 	}
 	return body, nil
 }
-func (s *Stack) Do(ctx context.Context, _ Family, req Request) (*Response, error) {
+func (s *Stack) Do(ctx context.Context, f Family, req Request) (*Response, error) {
+	if err := s.checkFamily(f); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	method := req.Method

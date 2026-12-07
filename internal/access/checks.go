@@ -27,10 +27,9 @@ func Checks() []Check {
 	}
 }
 
-// youTubePremium confirms availability positively rather than by absence.
-// The refusal sentence names the country; the "ad-free" wording only appears on
-// the real offer page, so requiring it means a redirect to some other page
-// cannot be mistaken for success.
+// youTubePremium reads only its own final /premium response. Refusal wins over
+// offer wording and country defaults. Preserve the existing ad-free offer
+// criterion, but only after validating the final product origin and response.
 func youTubePremium() Check {
 	return Check{
 		ID: "youtube_premium_access", Name: "YouTube Premium",
@@ -48,21 +47,24 @@ func youTubePremium() Check {
 				return Result{State: StateError, Detail: problem, YouTubeCountry: evidence}
 			}
 
+			if problem := geo.YouTubePremiumResponseProblem(resp); problem != "" {
+				return Result{State: StateError, Detail: problem, YouTubeCountry: evidence}
+			}
 			region := evidence.Region
 			body := strings.ToLower(resp.Text())
 			switch {
 			case strings.Contains(body, "youtube premium is not available in your country"):
-				return Result{State: StateBlocked, Region: region, YouTubeCountry: evidence, Detail: "not offered in this country"}
-			case resp.Status < 200 || resp.Status >= 400:
+				return Result{State: StateBlocked, Region: region, YouTubeCountry: evidence, Detail: "Premium explicitly not offered in this country; ordinary YouTube access is not a Premium offer"}
+			case !resp.OK():
 				return Result{State: StateError, Detail: "unexpected HTTP " + itoa(resp.Status), YouTubeCountry: evidence}
 			case strings.Contains(body, "ad-free"):
-				return Result{State: StateAvailable, Region: region, YouTubeCountry: evidence}
+				return Result{State: StateAvailable, Region: region, YouTubeCountry: evidence, Detail: "ad-free Premium offer observed on validated /premium response; client country defaults are not region evidence"}
 			}
 			return Result{
 				State:          StateError,
 				Region:         region,
 				YouTubeCountry: evidence,
-				Detail:         "neither the offer nor the refusal wording was present",
+				Detail:         "no conclusive Premium offer or refusal; client country defaults are not availability or region evidence",
 			}
 		},
 	}
